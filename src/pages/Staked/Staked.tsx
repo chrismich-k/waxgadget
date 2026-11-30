@@ -234,9 +234,11 @@ const get_owned = async (
       console.log('chunk:');
       console.log(template_ids_chunk);
 
+      // copy the value: the updater runs later, when map_counter may already be incremented
+      const current_template = map_counter + 1;
       setProgress((prevState: ProgressType) => ({
         ...prevState,
-        curNum: map_counter + 1,
+        curNum: current_template,
         maxNum: templates_map.size,
         unit: 'Templates from all accounts',
       }));
@@ -348,9 +350,11 @@ const get_transfers_to = async (
       console.log('chunk:');
       console.log(template_ids_chunk);
 
+      // copy the value: the updater runs later, when map_counter may already be incremented
+      const current_template = map_counter + 1;
       setProgress((prevState: ProgressType) => ({
         ...prevState,
-        curNum: map_counter + 1,
+        curNum: current_template,
         maxNum: templates_map.size,
         unit: 'Templates for ' + unit_name + ' from atomic API',
       }));
@@ -450,9 +454,11 @@ const get_staked_wombatmaster = async (
   // load staked assets from wax tables
   let ac_count = 1;
   for (const wax_account of accounts) {
+    // copy the value: the updater runs later, after ac_count has been incremented
+    const current_account = ac_count;
     setProgress((prevState: ProgressType) => ({
       ...prevState,
-      curNum: ac_count,
+      curNum: current_account,
       unit: 'DM accounts (' + wax_account + ')',
     }));
 
@@ -585,9 +591,11 @@ const get_staked_waxdaofarmer = async (
   // load staked assets from wax tables
   let ac_count = 1;
   for (const wax_account of accounts) {
+    // copy the value: the updater runs later, after ac_count has been incremented
+    const current_account = ac_count;
     setProgress((prevState: ProgressType) => ({
       ...prevState,
-      curNum: ac_count,
+      curNum: current_account,
     }));
 
     //console.log("wax_account: " + wax_account);
