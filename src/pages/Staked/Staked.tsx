@@ -39,6 +39,43 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// GET an AtomicAssets list endpoint with retries; reports retries to the progress display.
+// Returns the "data" array of the response, or success: false after max_retries failed attempts.
+async function fetchAtomicList(
+  url: string,
+  setProgress: SetProgressType,
+  max_retries = 5,
+  retry_delay = 2000
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<{ rows: any[]; success: boolean }> {
+  for (let attempt = 0; attempt <= max_retries; attempt += 1) {
+    try {
+      const response = await axios.get(url);
+      if (Array.isArray(response.data?.data)) {
+        return { rows: response.data.data, success: true };
+      }
+      console.log('AtomicAssets API: unexpected response for ' + url);
+    } catch (err: unknown) {
+      console.log('AtomicAssets API: request failed for ' + url + (err instanceof Error ? ': ' + err.message : ''));
+    }
+    if (attempt < max_retries) {
+      setProgress((prevState: ProgressType) => ({
+        ...prevState,
+        atomicRetries: prevState.atomicRetries + 1,
+      }));
+      await sleep(retry_delay);
+    }
+  }
+  return { rows: [], success: false };
+}
+
+function reportAtomicError(setProgress: SetProgressType) {
+  setProgress((prevState: ProgressType) => ({
+    ...prevState,
+    atomicErrors: prevState.atomicErrors + 1,
+  }));
+}
+
 function parse_accounts_string(inputstring: string | undefined): Set<string> {
   const lines = (inputstring ?? '').split(',').map((s) => s.trim());
   const accounts = new Set<string>(lines);
@@ -223,16 +260,19 @@ const get_owned = async (
           '&burned=false&page=' +
           page +
           '&limit=100&order=desc&sort=asset_id';
-        const response = await axios.get(url);
+        const { rows, success } = await fetchAtomicList(url, setProgress);
+        if (!success) {
+          // owner list would be incomplete - abort
+          reportAtomicError(setProgress);
+          return { success: false };
+        }
 
         // wait a bit, to not get blocked
         await sleep(api_delay);
 
-        const data = response.data;
-
-        if (data.data.length > 0) {
+        if (rows.length > 0) {
           page += 1;
-          for (const asset of data.data) {
+          for (const asset of rows) {
             // save account
             const template_id = asset.template?.template_id;
             const owner = asset.owner;
@@ -280,7 +320,7 @@ const get_owned = async (
   }
   //console.log('got atomicassets owner data for ' + assets.size + ' assets')
 
-  return;
+  return { success: true };
 };
 
 const get_transfers_to = async (
@@ -336,15 +376,19 @@ const get_transfers_to = async (
           '&page=' +
           page +
           '&limit=100&order=desc&sort=created';
-        const response = await axios.get(url);
-        const data = response.data;
+        const { rows, success } = await fetchAtomicList(url, setProgress);
+        if (!success) {
+          // sender list would be incomplete - abort
+          reportAtomicError(setProgress);
+          return { assets: assets, accounts: accounts, success: false };
+        }
 
         console.log('data.data:');
-        console.log(data.data);
+        console.log(rows);
 
-        if (data.data.length > 0) {
+        if (rows.length > 0) {
           page += 1;
-          for (const transfer of data.data) {
+          for (const transfer of rows) {
             // save account
             if (!accounts.has(transfer.sender_name) && !accounts_to_exclude.has(transfer.sender_name)) {
               accounts.add(transfer.sender_name);
@@ -382,7 +426,7 @@ const get_transfers_to = async (
 
   console.log('got atomicassets data for ' + assets.size + ' assets');
 
-  return { assets: assets, accounts: accounts };
+  return { assets: assets, accounts: accounts, success: true };
 };
 
 const get_staked_wombatmaster = async (
@@ -681,7 +725,11 @@ const Staked = () => {
 
     if (data.sources_select?.includes('wombatmaster') && !wax_error && !aa_error) {
       // Staked in Wombat Dungeon Master contract "wombatmaster"
-      const { assets: assets_wombatmaster, accounts: accounts_wombatmaster } = await get_transfers_to(
+      const {
+        assets: assets_wombatmaster,
+        accounts: accounts_wombatmaster,
+        success: aa_success,
+      } = await get_transfers_to(
         endpoints.atomic_https[data.atomicassets_api_endpoint ?? ''],
         'wombatmaster',
         accounts_to_exclude,
@@ -689,17 +737,21 @@ const Staked = () => {
         setProgress,
         'Dungeon Master'
       );
+      aa_error = aa_error || !aa_success;
 
-      const { success, retries } = await get_staked_wombatmaster(
-        endpoints.api_https2[data.wax_api_endpoint ?? ''],
-        templates_map,
-        assets_wombatmaster,
-        accounts_wombatmaster,
-        templates_count,
-        setProgress
-      );
-      wax_error = wax_error || !success;
-      wax_retries += retries;
+      // with an incomplete list of senders the staked lookup would be incomplete - skip
+      if (aa_success) {
+        const { success, retries } = await get_staked_wombatmaster(
+          endpoints.api_https2[data.wax_api_endpoint ?? ''],
+          templates_map,
+          assets_wombatmaster,
+          accounts_wombatmaster,
+          templates_count,
+          setProgress
+        );
+        wax_error = wax_error || !success;
+        wax_retries += retries;
+      }
 
       /*console.log('assets_wombatmaster:');
       console.log(assets_wombatmaster);
@@ -728,7 +780,11 @@ const Staked = () => {
 
       // without the complete farm list, non-custodial farms can't be excluded - skip
       if (nc_success) {
-        const { assets: assets_waxdaofarmer, accounts: accounts_waxdaofarmer } = await get_transfers_to(
+        const {
+          assets: assets_waxdaofarmer,
+          accounts: accounts_waxdaofarmer,
+          success: aa_success,
+        } = await get_transfers_to(
           endpoints.atomic_https[data.atomicassets_api_endpoint ?? ''],
           'waxdaofarmer',
           accounts_to_exclude,
@@ -736,18 +792,22 @@ const Staked = () => {
           setProgress,
           'WaxDAO'
         );
+        aa_error = aa_error || !aa_success;
 
-        const { success, retries } = await get_staked_waxdaofarmer(
-          endpoints.api_https2[data.wax_api_endpoint ?? ''],
-          templates_map,
-          assets_waxdaofarmer,
-          accounts_waxdaofarmer,
-          templates_count,
-          nc_waxdao_farms,
-          setProgress
-        );
-        wax_error = wax_error || !success;
-        wax_retries += retries;
+        // with an incomplete list of senders the staked lookup would be incomplete - skip
+        if (aa_success) {
+          const { success, retries } = await get_staked_waxdaofarmer(
+            endpoints.api_https2[data.wax_api_endpoint ?? ''],
+            templates_map,
+            assets_waxdaofarmer,
+            accounts_waxdaofarmer,
+            templates_count,
+            nc_waxdao_farms,
+            setProgress
+          );
+          wax_error = wax_error || !success;
+          wax_retries += retries;
+        }
       }
 
       /* console.log('assets_waxdaofarmer:');
@@ -760,13 +820,14 @@ const Staked = () => {
 
     if (data.sources_select?.includes('account') && !wax_error && !aa_error) {
       // assets in any account, except wombatmaster, waxadao and optional excluded
-      await get_owned(
+      const { success: aa_success } = await get_owned(
         endpoints.atomic_https[data.atomicassets_api_endpoint ?? ''],
         templates_map,
         accounts_to_exclude,
         templates_count,
         setProgress
       );
+      aa_error = aa_error || !aa_success;
     }
 
     const weighted_account_list = getWeightedAccounts(templates_count);
