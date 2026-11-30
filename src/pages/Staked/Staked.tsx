@@ -395,7 +395,6 @@ const get_staked_wombatmaster = async (
 ): Promise<ReturnStatusType> => {
   let error = false;
   let retries_count = 0;
-  let api_count = 0;
 
   setProgress((prevState: ProgressType) => ({
     ...prevState,
@@ -407,7 +406,6 @@ const get_staked_wombatmaster = async (
   // load staked assets from wax tables
   let ac_count = 1;
   for (const wax_account of accounts) {
-    // let api_count = 0
     setProgress((prevState: ProgressType) => ({
       ...prevState,
       curNum: ac_count,
@@ -427,7 +425,6 @@ const get_staked_wombatmaster = async (
       //console.log("more: " + more + "; error: " + error + "; wax_account: " + wax_account + "; offset: " + offset)
 
       let retries = 0;
-      api_count += 1;
       const max_retries = 5;
       while (retries <= max_retries && !success) {
         //console.log("retries: " + retries);
@@ -460,11 +457,20 @@ const get_staked_wombatmaster = async (
           //console.log("success - data: " + JSON.stringify(data, null, '\t'));
         }
       }
-      more = data?.more === true;
-      error = !success;
       retries_count += retries;
-      if (more && success) {
-        next_offset = data?.next_key;
+      if (!success || !data) {
+        // results for this and all following accounts would be incomplete - abort
+        console.log('wombatmaster: failed to load staked rows for ' + wax_account + '; offset: ' + offset);
+        error = true;
+        setProgress((prevState: ProgressType) => ({
+          ...prevState,
+          waxErrors: prevState.waxErrors + 1,
+        }));
+        break;
+      }
+      more = data.more === true;
+      if (more) {
+        next_offset = data.next_key;
 
         //console.log("new offset: " + offset)
       }
@@ -474,7 +480,7 @@ const get_staked_wombatmaster = async (
       try {
         //console.log("try");
 
-        for (const asset of data?.rows) {
+        for (const asset of data.rows ?? []) {
           //console.log("asset: " + JSON.stringify(asset, null, '\t'));
 
           const template_id = assets.get(asset.asset_id) ?? '';
@@ -505,6 +511,9 @@ const get_staked_wombatmaster = async (
       offset = next_offset;
 
       //await(sleep(1000));
+    }
+    if (error) {
+      break;
     }
   }
   return { success: !error, retries: retries_count };
