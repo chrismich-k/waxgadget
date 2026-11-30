@@ -105,44 +105,71 @@ function validate_accounts_to_exclude(inputtext: string | undefined) {
   }
 }
 
-function parseTemplatesString(inputstring: string | undefined) {
-  const templates = new Map<string, number>();
-  const lines = (inputstring ?? '').split('\n');
-  for (const line of lines) {
-    //console.log('line:' + line)
-    const [template_id, multi] = line.split(' ');
-    if (template_id) {
-      if (templates.has(template_id)) {
-        console.log('template_id ' + template_id + ' already in list! - ignoring');
-      } else {
-        let multi_number = 1;
-        try {
-          multi_number = parseInt(multi, 10);
-        } catch {
-          multi_number = 1;
-        }
-        if (Number.isNaN(multi_number)) {
-          multi_number = 1;
-        }
-        templates.set(template_id, multi_number);
-      }
-    }
-  }
-  //console.log(templates)
-  return templates;
+interface TemplatesParseResult {
+  templates: Map<string, number>; // template_id -> multiplier
+  errors: string[]; // one message per invalid line
 }
 
-const isValidTemplates = (inputstring: string | undefined) => {
-  const results = parseTemplatesString(inputstring);
-  return results.size > 0;
-};
+// Parses the template list: one "template_id [multiplier]" per line, the multiplier defaults to 1.
+// Used both for form validation and for the actual run, so both always agree.
+function parseTemplates(inputstring: string | undefined): TemplatesParseResult {
+  const templates = new Map<string, number>();
+  const first_line = new Map<string, number>();
+  const errors: string[] = [];
+
+  (inputstring ?? '').split(/\r?\n/).forEach((raw_line, index) => {
+    const line_no = index + 1;
+    const line = raw_line.trim();
+    if (line === '') {
+      return;
+    }
+
+    const parts = line.split(/\s+/);
+    if (parts.length > 2) {
+      errors.push(`Line ${line_no}: expected "template_id [multiplier]", got "${line}"`);
+      return;
+    }
+
+    const [template_id, multi] = parts;
+    if (!/^\d+$/.test(template_id)) {
+      errors.push(`Line ${line_no}: template_id "${template_id}" is not a number`);
+      return;
+    }
+
+    let multiplier = 1;
+    if (multi !== undefined) {
+      if (!/^\d+$/.test(multi) || parseInt(multi, 10) < 1) {
+        errors.push(`Line ${line_no}: multiplier "${multi}" must be a whole number >= 1`);
+        return;
+      }
+      multiplier = parseInt(multi, 10);
+    }
+
+    const previous_line = first_line.get(template_id);
+    if (previous_line !== undefined) {
+      errors.push(`Line ${line_no}: template ${template_id} is a duplicate (already in line ${previous_line})`);
+      return;
+    }
+
+    first_line.set(template_id, line_no);
+    templates.set(template_id, multiplier);
+  });
+
+  return { templates, errors };
+}
 
 function validateTemplates(inputText: string | undefined) {
-  if (!isValidTemplates(inputText)) {
-    return 'Not valid templates!';
-  } else {
-    return true;
+  const { templates, errors } = parseTemplates(inputText);
+  if (errors.length === 0) {
+    return templates.size > 0 ? true : 'Please enter at least one template.';
   }
+
+  const max_shown = 5;
+  const shown = errors.slice(0, max_shown);
+  if (errors.length > max_shown) {
+    shown.push(`… and ${errors.length - max_shown} more`);
+  }
+  return 'Invalid input:\n' + shown.join('\n');
 }
 
 function getWeightedAccounts(templates: Map<string, Map<string, number>>) {
@@ -709,7 +736,7 @@ const Staked = () => {
   } = useForm<Inputs>({ defaultValues: { wax_api_endpoint: 'EOSAmsterdam', atomicassets_api_endpoint: 'NeftyGuild' } });
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     console.log({ data: data });
-    const templates_map = parseTemplatesString(data.templates);
+    const { templates: templates_map } = parseTemplates(data.templates);
     const templates_count = new Map<string, Map<string, number>>();
     let wax_error = false;
     let aa_error = false;
@@ -912,16 +939,20 @@ const Staked = () => {
             </label>
             <textarea
               id={sourceTextId}
-              defaultValue="template_id multiplikator"
+              placeholder={'template_id multiplier\n(one per line, multiplier optional, default 1)'}
               {...register('templates', {
-                required: true,
+                required: 'Please enter at least one template.',
                 validate: validateTemplates,
               })}
               rows={6}
               cols={50}
               className="block rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
             />
-            {errors.templates && <div>{errors.templates.message}</div>}
+            {errors.templates && (
+              <div role="alert" className="mt-1 whitespace-pre-line text-sm text-red-600">
+                {errors.templates.message}
+              </div>
+            )}
           </div>
 
           <details>
