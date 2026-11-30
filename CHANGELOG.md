@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1](https://github.com/chrismich-k/waxgadget/compare/v0.1.0...v0.1.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* report and stop on API errors in wombatmaster staking lookup ([#8](https://github.com/chrismich-k/waxgadget/issues/8)) ([e87e046](https://github.com/chrismich-k/waxgadget/commit/e87e0464ad25bf9259a59acfa6f631ce8c330bc1))
+* retry and report AtomicAssets API errors ([#10](https://github.com/chrismich-k/waxgadget/issues/10)) ([50d6576](https://github.com/chrismich-k/waxgadget/commit/50d657607474f5dba4036ab02e44a5b5547be4ce))
+* show correct position in progress counter ([#11](https://github.com/chrismich-k/waxgadget/issues/11)) ([7f610c0](https://github.com/chrismich-k/waxgadget/commit/7f610c0c977da5c73b94bc9e8f790b1b71650a61))
+* validate template list input and show all errors ([#12](https://github.com/chrismich-k/waxgadget/issues/12)) ([4e57361](https://github.com/chrismich-k/waxgadget/commit/4e57361c2d1edf43f8724df4d51a23a770d4abb2))
+
 ## 0.1.0 (2026-11-27)
 
 
