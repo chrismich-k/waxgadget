@@ -988,7 +988,7 @@ const Staked = () => {
               })}
               rows={6}
               cols={50}
-              className="block rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+              className="block rounded-md border-0 py-1.5 text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
             />
             {errors.templates && (
               <div role="alert" className="mt-1 whitespace-pre-line text-sm text-red-600">
@@ -1009,7 +1009,7 @@ const Staked = () => {
                 })}
                 id="accounts_to_exclude"
                 type="text"
-                className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
               />
               {errors.accounts_to_exclude && <div>{errors.accounts_to_exclude.message}</div>}
             </div>
@@ -1024,7 +1024,7 @@ const Staked = () => {
                 <select
                   {...register('wax_api_endpoint')}
                   id="select_wax_api"
-                  className="w-full text-sm font-medium bg-transparent border-0 border-b-2 focus:outline-none focus:ring-0 focus:border-0 focus:border-b-2"
+                  className="w-full text-sm font-medium bg-transparent border-0 border-b-2 focus:outline-hidden focus:ring-0 focus:border-0 focus:border-b-2"
                 >
                   {Object.keys(endpoints.api_https2).map((key) => (
                     <option key={key} value={key}>
@@ -1044,7 +1044,7 @@ const Staked = () => {
                 <select
                   {...register('atomicassets_api_endpoint')}
                   id="select_atomicassets_api"
-                  className="w-full text-sm font-medium bg-transparent border-0 border-b-2 focus:outline-none focus:ring-0 "
+                  className="w-full text-sm font-medium bg-transparent border-0 border-b-2 focus:outline-hidden focus:ring-0 "
                 >
                   {Object.keys(endpoints.atomic_https).map((key) => (
                     <option key={key} value={key}>
@@ -1062,7 +1062,7 @@ const Staked = () => {
               key="abort"
               type="button"
               onClick={handleAbortClick}
-              className="w-full rounded-md bg-red-50 px-2.5 py-1.5 text-sm font-semibold text-red-700 shadow-sm ring-1 ring-inset ring-red-300 hover:bg-red-100"
+              className="w-full rounded-md bg-red-50 px-2.5 py-1.5 text-sm font-semibold text-red-700 shadow-xs ring-1 ring-inset ring-red-300 hover:bg-red-100"
             >
               Abort
             </button>
@@ -1070,17 +1070,14 @@ const Staked = () => {
             <button
               key="submit"
               type="submit"
-              className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+              className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
             >
               Submit
             </button>
           )}
         </form>
 
-        <div
-          className="my-5 pt-30 pb-30 bg-blue-100 border-t border-b border-blue-500 text-blue-700 px-4 py-3"
-          role="alert"
-        >
+        <div className="my-5 bg-blue-100 border-t border-b border-blue-500 text-blue-700 px-4 py-3" role="alert">
           {isSubmitting ? (
             <p className="text-sm">
               Processing {progress.curNum} of {progress.maxNum} {progress.unit} Wax retries: {progress.waxRetries}
@@ -1101,12 +1098,12 @@ const Staked = () => {
               value={weightedAccountList}
               readOnly={true}
               disabled
-              className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+              className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
             />
           </div>
           <button
             onClick={handleCopyClick}
-            className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+            className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
           >
             <span>{isCopied ? 'Copied!' : 'Copy'}</span>
           </button>
