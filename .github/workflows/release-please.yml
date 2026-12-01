@@ -16,4 +16,4 @@ jobs:
     steps:
       # reads release-please-config.json and .release-please-manifest.json,
       # opens/updates the release PR and creates tag + GitHub release on merge
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
