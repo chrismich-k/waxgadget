@@ -67,7 +67,7 @@ The accounts `wombatmaster` and `waxdaofarmer` themselves are always excluded.
 
 ## Development
 
-Requirements: [Node.js](https://nodejs.org) 18 or newer.
+Requirements: [Node.js](https://nodejs.org) 20.19+ or 22.12+.
 
 ```bash
 npm install
