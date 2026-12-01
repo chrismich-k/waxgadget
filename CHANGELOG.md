@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/chrismich-k/waxgadget/compare/v0.1.1...v0.2.0) (2026-12-01)
+
+
+### Features
+
+* abort running queries and time out hanging requests ([#13](https://github.com/chrismich-k/waxgadget/issues/13)) ([fb3952e](https://github.com/chrismich-k/waxgadget/commit/fb3952e7ec3283ebe6ec226ac1b567578c975adf))
+
 ## [0.1.1](https://github.com/chrismich-k/waxgadget/compare/v0.1.0...v0.1.1) (2026-11-30)
 
 
