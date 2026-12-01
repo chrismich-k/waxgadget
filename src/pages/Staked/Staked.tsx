@@ -1,6 +1,6 @@
-import { useState, useId } from 'react';
+import { useState, useId, useRef, useEffect } from 'react';
 import { useForm, SubmitHandler } from 'react-hook-form';
-import { fetchEosioTable } from '@/libs/eosio.js';
+import { fetchEosioTable, sleep, API_TIMEOUT_MS } from '@/libs/eosio.js';
 import '@/index.css';
 import endpoints_json from '@/data/endpoints.json';
 const endpoints: Record<string, Record<string, string>> = endpoints_json;
@@ -35,27 +35,28 @@ type Inputs = {
   accounts_to_exclude: string | undefined;
 };
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 // GET an AtomicAssets list endpoint with retries; reports retries to the progress display.
 // Returns the "data" array of the response, or success: false after max_retries failed attempts.
+// Throws the abort reason when the signal is aborted (no retry in that case).
 async function fetchAtomicList(
   url: string,
   setProgress: SetProgressType,
+  signal: AbortSignal,
   max_retries = 5,
   retry_delay = 2000
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<{ rows: any[]; success: boolean }> {
   for (let attempt = 0; attempt <= max_retries; attempt += 1) {
     try {
-      const response = await axios.get(url);
+      const response = await axios.get(url, { signal: signal, timeout: API_TIMEOUT_MS });
       if (Array.isArray(response.data?.data)) {
         return { rows: response.data.data, success: true };
       }
       console.log('AtomicAssets API: unexpected response for ' + url);
     } catch (err: unknown) {
+      if (signal.aborted) {
+        throw signal.reason;
+      }
       console.log('AtomicAssets API: request failed for ' + url + (err instanceof Error ? ': ' + err.message : ''));
     }
     if (attempt < max_retries) {
@@ -63,7 +64,7 @@ async function fetchAtomicList(
         ...prevState,
         atomicRetries: prevState.atomicRetries + 1,
       }));
-      await sleep(retry_delay);
+      await sleep(retry_delay, signal);
     }
   }
   return { rows: [], success: false };
@@ -186,7 +187,7 @@ function getWeightedAccounts(templates: Map<string, Map<string, number>>) {
   return result_text;
 }
 
-async function get_nc_waxdao_farms(api_url: string) {
+async function get_nc_waxdao_farms(api_url: string, signal: AbortSignal) {
   let offset = 0;
   let more = true;
   let error = false;
@@ -210,6 +211,7 @@ async function get_nc_waxdao_farms(api_url: string) {
         from: offset,
         index_position: 1,
         max_retries: 0,
+        signal: signal,
       }));
       if (!success) {
         retries += 1;
@@ -243,6 +245,7 @@ const get_owned = async (
   accounts_to_exclude: Set<string>,
   templates_count: Map<string, Map<string, number>>,
   setProgress: SetProgressType,
+  signal: AbortSignal,
   api_delay = 100
   //setResultList: (arg0: string) => void
 ) => {
@@ -289,7 +292,7 @@ const get_owned = async (
           '&burned=false&page=' +
           page +
           '&limit=100&order=desc&sort=asset_id';
-        const { rows, success } = await fetchAtomicList(url, setProgress);
+        const { rows, success } = await fetchAtomicList(url, setProgress, signal);
         if (!success) {
           // owner list would be incomplete - abort
           reportAtomicError(setProgress);
@@ -297,7 +300,7 @@ const get_owned = async (
         }
 
         // wait a bit, to not get blocked
-        await sleep(api_delay);
+        await sleep(api_delay, signal);
 
         if (rows.length > 0) {
           page += 1;
@@ -358,7 +361,8 @@ const get_transfers_to = async (
   accounts_to_exclude: Set<string>,
   templates_map: Map<string | undefined, number>,
   setProgress: SetProgressType,
-  unit_name: string
+  unit_name: string,
+  signal: AbortSignal
 ) => {
   // load transfers from atomic
   const assets = new Map<string, string>();
@@ -407,7 +411,7 @@ const get_transfers_to = async (
           '&page=' +
           page +
           '&limit=100&order=desc&sort=created';
-        const { rows, success } = await fetchAtomicList(url, setProgress);
+        const { rows, success } = await fetchAtomicList(url, setProgress, signal);
         if (!success) {
           // sender list would be incomplete - abort
           reportAtomicError(setProgress);
@@ -466,7 +470,8 @@ const get_staked_wombatmaster = async (
   assets: Map<string, string>,
   accounts: Set<string>,
   templates_count: Map<string, Map<string, number>>,
-  setProgress: SetProgressType
+  setProgress: SetProgressType,
+  signal: AbortSignal
 ): Promise<ReturnStatusType> => {
   let error = false;
   let retries_count = 0;
@@ -517,6 +522,7 @@ const get_staked_wombatmaster = async (
           from: offset,
           index_position: 1,
           max_retries: 0,
+          signal: signal,
         }));
 
         //console.log("data: " + JSON.stringify(data, null, '\t'));
@@ -529,7 +535,7 @@ const get_staked_wombatmaster = async (
           }));
           console.log('unsuccessful');
           retries += 1;
-          await sleep(1000);
+          await sleep(1000, signal);
         } else {
           //console.log("success - data: " + JSON.stringify(data, null, '\t'));
         }
@@ -603,7 +609,8 @@ const get_staked_waxdaofarmer = async (
   accounts: Set<string>,
   templates_count: Map<string, Map<string, number>>,
   nc_waxdao_farms: Set<string>,
-  setProgress: SetProgressType
+  setProgress: SetProgressType,
+  signal: AbortSignal
 ): Promise<ReturnStatusType> => {
   setProgress((prevState: ProgressType) => ({
     ...prevState,
@@ -641,6 +648,7 @@ const get_staked_waxdaofarmer = async (
       upper: '' + wax_account,
       index_position: 2,
       key_type: 'name',
+      signal: signal,
     });
 
     retries_count += retries;
@@ -734,7 +742,44 @@ const Staked = () => {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<Inputs>({ defaultValues: { wax_api_endpoint: 'EOSAmsterdam', atomicassets_api_endpoint: 'NeftyGuild' } });
+
+  // controller of the currently running query, null when idle
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const [wasAborted, setWasAborted] = useState(false);
+
+  // stop a running query when the component goes away
+  useEffect(() => {
+    return () => abortControllerRef.current?.abort();
+  }, []);
+
+  const handleAbortClick = () => {
+    abortControllerRef.current?.abort();
+  };
+
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setWasAborted(false);
+    // never show the result of a previous run while (or after aborting) a new one
+    setWeightedAccountList('');
+
+    try {
+      await runQueries(data, controller.signal);
+    } catch (err: unknown) {
+      if (!controller.signal.aborted) {
+        throw err;
+      }
+      // aborted by the user: intentionally no (partial) result
+      console.log('query aborted by user');
+      setWasAborted(true);
+    } finally {
+      abortControllerRef.current = null;
+    }
+  };
+
+  // Runs all selected queries and sets the weighted account list.
+  // Throws the abort reason when the signal is aborted.
+  const runQueries = async (data: Inputs, signal: AbortSignal) => {
     console.log({ data: data });
     const { templates: templates_map } = parseTemplates(data.templates);
     const templates_count = new Map<string, Map<string, number>>();
@@ -770,7 +815,8 @@ const Staked = () => {
         accounts_to_exclude,
         templates_map,
         setProgress,
-        'Dungeon Master'
+        'Dungeon Master',
+        signal
       );
       aa_error = aa_error || !aa_success;
 
@@ -782,7 +828,8 @@ const Staked = () => {
           assets_wombatmaster,
           accounts_wombatmaster,
           templates_count,
-          setProgress
+          setProgress,
+          signal
         );
         wax_error = wax_error || !success;
         wax_retries += retries;
@@ -804,7 +851,7 @@ const Staked = () => {
         data: nc_waxdao_farms,
         success: nc_success,
         retries: nc_retries,
-      } = await get_nc_waxdao_farms(endpoints.api_https2[data.wax_api_endpoint ?? '']);
+      } = await get_nc_waxdao_farms(endpoints.api_https2[data.wax_api_endpoint ?? ''], signal);
       wax_error = wax_error || !nc_success;
       wax_retries += nc_retries;
       setProgress((prevState: ProgressType) => ({
@@ -825,7 +872,8 @@ const Staked = () => {
           accounts_to_exclude,
           templates_map,
           setProgress,
-          'WaxDAO'
+          'WaxDAO',
+          signal
         );
         aa_error = aa_error || !aa_success;
 
@@ -838,7 +886,8 @@ const Staked = () => {
             accounts_waxdaofarmer,
             templates_count,
             nc_waxdao_farms,
-            setProgress
+            setProgress,
+            signal
           );
           wax_error = wax_error || !success;
           wax_retries += retries;
@@ -860,7 +909,8 @@ const Staked = () => {
         templates_map,
         accounts_to_exclude,
         templates_count,
-        setProgress
+        setProgress,
+        signal
       );
       aa_error = aa_error || !aa_success;
     }
@@ -1014,13 +1064,25 @@ const Staked = () => {
             </div>
           </details>
 
-          <button
-            disabled={isSubmitting}
-            type="submit"
-            className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
-          >
-            Submit
-          </button>
+          {isSubmitting ? (
+            // separate key, so React creates a new element instead of turning the submit button into this one
+            <button
+              key="abort"
+              type="button"
+              onClick={handleAbortClick}
+              className="w-full rounded-md bg-red-50 px-2.5 py-1.5 text-sm font-semibold text-red-700 shadow-sm ring-1 ring-inset ring-red-300 hover:bg-red-100"
+            >
+              Abort
+            </button>
+          ) : (
+            <button
+              key="submit"
+              type="submit"
+              className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+            >
+              Submit
+            </button>
+          )}
         </form>
 
         <div
@@ -1031,6 +1093,8 @@ const Staked = () => {
             <p className="text-sm">
               Processing {progress.curNum} of {progress.maxNum} {progress.unit} Wax retries: {progress.waxRetries}
             </p>
+          ) : wasAborted ? (
+            <p className="text-sm">Aborted - no result was produced.</p>
           ) : (
             <p className="text-sm">&nbsp;</p>
           )}

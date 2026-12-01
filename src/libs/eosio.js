@@ -1,7 +1,31 @@
 import axios from 'axios';
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+// timeout for a single API request; a failed/timed out request is retried by the callers
+export const API_TIMEOUT_MS = 15000;
+
+/**
+ * Waits ms milliseconds. Rejects immediately (with the signal's abort reason)
+ * when the optional AbortSignal is or becomes aborted, so retry pauses can be cancelled.
+ * @param {number} ms
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<void>}
+ */
+export function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export const fetchEosioTable = async ({
@@ -15,6 +39,7 @@ export const fetchEosioTable = async ({
   key_type = '',
   index_position = 1,
   max_retries = 5,
+  signal, // optional AbortSignal: aborts the request and retry pauses, then throws the abort reason
 }) => {
   let retries_count = 0;
   let response = null;
@@ -43,20 +68,27 @@ export const fetchEosioTable = async ({
   while (retries <= max_retries && !success) {
     console.log({ args: args });
     try {
-      response = await axios.post(api_url + '/v1/chain/get_table_rows', args);
+      response = await axios.post(api_url + '/v1/chain/get_table_rows', args, {
+        signal: signal,
+        timeout: API_TIMEOUT_MS,
+      });
       success = true;
       //console.log({ response: response });
     } catch (error) {
+      if (signal?.aborted) {
+        // aborted by the user: don't retry, let the caller stop
+        throw signal.reason;
+      }
       console.log(error.toJSON());
       retries_count++;
       retries++;
       if (retries <= max_retries - 1) {
-        await sleep(5000);
+        await sleep(5000, signal);
       }
     }
 
     if (retries <= max_retries) {
-      await sleep(250);
+      await sleep(250, signal);
     }
   }
   if (retries > max_retries) {
