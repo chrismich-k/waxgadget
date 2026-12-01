@@ -74,14 +74,15 @@ npm install
 npm run dev
 ```
 
-| Command             | Description                                        |
-| ------------------- | -------------------------------------------------- |
-| `npm run dev`       | Start the development server with hot reload       |
-| `npm run build`     | Type check and build for production into `dist/`   |
-| `npm run preview`   | Serve the production build locally                 |
-| `npm run lint`      | Run ESLint                                         |
-| `npm run typecheck` | Run the TypeScript compiler without emitting files |
-| `npm run format`    | Format the sources with Prettier                   |
+| Command                | Description                                        |
+| ---------------------- | -------------------------------------------------- |
+| `npm run dev`          | Start the development server with hot reload       |
+| `npm run build`        | Type check and build for production into `dist/`   |
+| `npm run preview`      | Serve the production build locally                 |
+| `npm run lint`         | Run ESLint                                         |
+| `npm run typecheck`    | Run the TypeScript compiler without emitting files |
+| `npm run format`       | Format the sources with Prettier                   |
+| `npm run format:check` | Check the formatting without changing files        |
 
 Built with Vite, React, TypeScript and Tailwind CSS. The main logic lives in
 [`src/pages/Staked/Staked.tsx`](src/pages/Staked/Staked.tsx), the helper for WAX table queries in
