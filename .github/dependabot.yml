@@ -1,0 +1,43 @@
+# Dependabot version updates: weekly, minor/patch updates grouped into one PR,
+# major updates as separate PRs. Security updates are enabled separately in the
+# repository settings and arrive immediately as individual PRs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 5
+    commit-message:
+      # results in "chore(deps): bump ..." for all dependencies (no release)
+      prefix: chore(deps)
+      prefix-development: chore(deps)
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # TypeScript 7 is deliberately postponed (typescript-eslint supports TS < 6.1)
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # types follow the minimum supported Node.js major (see "engines" in package.json)
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns:
+          - '*'
