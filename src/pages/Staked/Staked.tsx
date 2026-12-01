@@ -339,7 +339,6 @@ const get_owned = async (
       console.log(insert_asset_count);
 
       // finish processing chunk
-      more = true;
       map_counter += 1;
       map_chunk_counter = 0;
       template_ids_chunk = [];
@@ -447,7 +446,6 @@ const get_transfers_to = async (
       console.log(insert_asset_count);
 
       // finish processing chunk
-      more = true;
       map_counter += 1;
       map_chunk_counter = 0;
       template_ids_chunk = [];
@@ -498,11 +496,10 @@ const get_staked_wombatmaster = async (
     let offset = 0;
     let more = true;
     let data = null;
-    let success = false;
     while (more === true && !error) {
       let next_offset = 0;
       let processed_assets = 0;
-      success = false;
+      let success = false;
 
       //console.log("more: " + more + "; error: " + error + "; wax_account: " + wax_account + "; offset: " + offset)
 
@@ -785,7 +782,6 @@ const Staked = () => {
     const templates_count = new Map<string, Map<string, number>>();
     let wax_error = false;
     let aa_error = false;
-    let wax_retries = 0;
     //let aa_retries = 0
 
     setProgress({
@@ -822,7 +818,7 @@ const Staked = () => {
 
       // with an incomplete list of senders the staked lookup would be incomplete - skip
       if (aa_success) {
-        const { success, retries } = await get_staked_wombatmaster(
+        const { success } = await get_staked_wombatmaster(
           endpoints.api_https2[data.wax_api_endpoint ?? ''],
           templates_map,
           assets_wombatmaster,
@@ -832,7 +828,6 @@ const Staked = () => {
           signal
         );
         wax_error = wax_error || !success;
-        wax_retries += retries;
       }
 
       /*console.log('assets_wombatmaster:');
@@ -853,7 +848,6 @@ const Staked = () => {
         retries: nc_retries,
       } = await get_nc_waxdao_farms(endpoints.api_https2[data.wax_api_endpoint ?? ''], signal);
       wax_error = wax_error || !nc_success;
-      wax_retries += nc_retries;
       setProgress((prevState: ProgressType) => ({
         ...prevState,
         waxRetries: prevState.waxRetries + nc_retries,
@@ -879,7 +873,7 @@ const Staked = () => {
 
         // with an incomplete list of senders the staked lookup would be incomplete - skip
         if (aa_success) {
-          const { success, retries } = await get_staked_waxdaofarmer(
+          const { success } = await get_staked_waxdaofarmer(
             endpoints.api_https2[data.wax_api_endpoint ?? ''],
             templates_map,
             assets_waxdaofarmer,
@@ -890,7 +884,6 @@ const Staked = () => {
             signal
           );
           wax_error = wax_error || !success;
-          wax_retries += retries;
         }
       }
 
@@ -904,7 +897,7 @@ const Staked = () => {
 
     if (data.sources_select?.includes('account') && !wax_error && !aa_error) {
       // assets in any account, except wombatmaster, waxadao and optional excluded
-      const { success: aa_success } = await get_owned(
+      await get_owned(
         endpoints.atomic_https[data.atomicassets_api_endpoint ?? ''],
         templates_map,
         accounts_to_exclude,
@@ -912,7 +905,6 @@ const Staked = () => {
         setProgress,
         signal
       );
-      aa_error = aa_error || !aa_success;
     }
 
     const weighted_account_list = getWeightedAccounts(templates_count);
@@ -941,7 +933,7 @@ const Staked = () => {
   return (
     <div className="m-4 flex h-screen items-center">
       <div className="mx-auto space-y-4">
-        <form className="space-y-2" onSubmit={handleSubmit(onSubmit)}>
+        <form className="space-y-2" onSubmit={(event) => void handleSubmit(onSubmit)(event)}>
           <div className="w-full space-x-2">
             <label>
               <input
