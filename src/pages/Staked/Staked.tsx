@@ -766,7 +766,12 @@ const Staked = () => {
     control,
     formState: { errors, isSubmitting },
   } = useForm<Inputs>({
-    defaultValues: { wax_api_endpoint: DEFAULT_WAX_ENDPOINT, atomicassets_api_endpoint: DEFAULT_ATOMIC_ENDPOINT },
+    defaultValues: {
+      // without a default, react-hook-form reports an unchecked checkbox group as false instead of []
+      sources_select: [],
+      wax_api_endpoint: DEFAULT_WAX_ENDPOINT,
+      atomicassets_api_endpoint: DEFAULT_ATOMIC_ENDPOINT,
+    },
   });
 
   // check which API endpoints work (on start and on "Check again")
@@ -799,7 +804,8 @@ const Staked = () => {
     control,
     name: ['sources_select', 'wax_api_endpoint', 'atomicassets_api_endpoint'],
   });
-  const needsWax = (selectedSources ?? []).some(
+  const sources: string[] = Array.isArray(selectedSources) ? selectedSources : [];
+  const needsWax = sources.some(
     (source) => source === 'wombatmaster' || source === 'waxdaofarmer' || source === 'pepperstake'
   );
   const waxReady = waxHealth.statuses[selectedWax ?? '']?.state === 'online';
