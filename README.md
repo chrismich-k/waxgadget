@@ -6,9 +6,10 @@ for example for raffles, airdrops or allocating quotas based on how many NFTs of
 
 ## Features
 
-- **Three sources**, freely combinable:
+- **Four sources**, freely combinable:
   - **wombatmaster**: NFTs staked in the Wombat Dungeon Master contract
   - **waxdaofarmer**: NFTs staked in custodial WaxDAO farms
+  - **pepperstake**: NFTs still staked in the pepperstake contract (no longer active, but it still holds staked assets)
   - **wax account**: NFTs held directly in any account
 - **Multiplier per template**, so rarer templates can count more
 - **Excluded accounts**, for example team or market accounts
@@ -64,9 +65,10 @@ The list can be used directly as input for a raffle, where each line is one tick
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **wombatmaster** | Load all transfers of the templates to `wombatmaster` from the AtomicAssets API. Then check, for every sender, the `staked` table of the contract to see which of these assets are still staked.                                                |
 | **waxdaofarmer** | Load the list of WaxDAO farms and skip non-custodial farms, whose NFTs remain in the owner's account and are counted by the _wax account_ source. Then load the transfers to `waxdaofarmer` and check the `stakebackup` table for every sender. |
+| **pepperstake**  | Load the transfers of the templates to `pepperstake`, then check the `stakedassets` table of every sender. Assets waiting in the unstake queue are not counted.                                                                                 |
 | **wax account**  | Load all assets of the templates that aren't burned, with their current owner, from the AtomicAssets API.                                                                                                                                       |
 
-The accounts `wombatmaster` and `waxdaofarmer` themselves are always excluded.
+The contract accounts `wombatmaster`, `waxdaofarmer` and `pepperstake` themselves are always excluded.
 
 ## Development
 

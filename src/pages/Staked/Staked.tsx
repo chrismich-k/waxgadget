@@ -474,10 +474,22 @@ const get_transfers_to = async (
   return { assets: assets, accounts: accounts, success: true };
 };
 
-const get_staked_wombatmaster = async (
+// A staking contract that keeps the staked assets in a table scoped by the staker's account.
+interface PerAccountStakingTable {
+  contract: string; // e.g. 'wombatmaster'
+  table: string; // e.g. 'staked'
+  unitName: string; // shown in the progress display, e.g. 'DM accounts'
+  // template id of a table row, or undefined if unknown
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  templateOf: (row: any) => string | undefined;
+}
+
+// Reads the staked assets of every account from a per-account scoped staking table
+// and adds the matching templates (times their multiplier) to templates_count.
+const get_staked_per_account = async (
   api_url: string,
+  staking: PerAccountStakingTable,
   templates_map: Map<string | undefined, number>,
-  assets: Map<string, string>,
   accounts: Set<string>,
   templates_count: Map<string, Map<string, number>>,
   setProgress: SetProgressType,
@@ -490,7 +502,7 @@ const get_staked_wombatmaster = async (
     ...prevState,
     curNum: 1,
     maxNum: accounts.size,
-    unit: 'DM accounts',
+    unit: staking.unitName,
   }));
 
   // load staked assets from wax tables
@@ -501,7 +513,7 @@ const get_staked_wombatmaster = async (
     setProgress((prevState: ProgressType) => ({
       ...prevState,
       curNum: current_account,
-      unit: 'DM accounts (' + wax_account + ')',
+      unit: staking.unitName + ' (' + wax_account + ')',
     }));
 
     ac_count += 1;
@@ -524,9 +536,9 @@ const get_staked_wombatmaster = async (
 
         ({ data, success } = await fetchEosioTable({
           api_url: api_url,
-          code: 'wombatmaster',
+          code: staking.contract,
           scope: '' + wax_account,
-          table: 'staked',
+          table: staking.table,
           limit: 100,
           from: offset,
           index_position: 1,
@@ -540,7 +552,7 @@ const get_staked_wombatmaster = async (
           setProgress((prevState: ProgressType) => ({
             ...prevState,
             waxRetries: prevState.waxRetries + 1,
-            unit: 'DM accounts (' + wax_account + ')',
+            unit: staking.unitName + ' (' + wax_account + ')',
           }));
           console.log('unsuccessful');
           retries += 1;
@@ -552,7 +564,7 @@ const get_staked_wombatmaster = async (
       retries_count += retries;
       if (!success || !data) {
         // results for this and all following accounts would be incomplete - abort
-        console.log('wombatmaster: failed to load staked rows for ' + wax_account + '; offset: ' + offset);
+        console.log(staking.contract + ': failed to load staked rows for ' + wax_account + '; offset: ' + offset);
         error = true;
         setProgress((prevState: ProgressType) => ({
           ...prevState,
@@ -575,7 +587,7 @@ const get_staked_wombatmaster = async (
         for (const asset of data.rows ?? []) {
           //console.log("asset: " + JSON.stringify(asset, null, '\t'));
 
-          const template_id = assets.get(asset.asset_id) ?? '';
+          const template_id = staking.templateOf(asset) ?? '';
           if (templates_map.has(template_id)) {
             const increment = templates_map.get(template_id) ?? 0;
             if (!templates_count.has(template_id)) {
@@ -787,7 +799,9 @@ const Staked = () => {
     control,
     name: ['sources_select', 'wax_api_endpoint', 'atomicassets_api_endpoint'],
   });
-  const needsWax = (selectedSources ?? []).some((source) => source === 'wombatmaster' || source === 'waxdaofarmer');
+  const needsWax = (selectedSources ?? []).some(
+    (source) => source === 'wombatmaster' || source === 'waxdaofarmer' || source === 'pepperstake'
+  );
   const waxReady = waxHealth.statuses[selectedWax ?? '']?.state === 'online';
   const atomicReady = atomicHealth.statuses[selectedAtomic ?? '']?.state === 'online';
   const endpointsReady = (!needsWax || waxReady) && atomicReady;
@@ -871,6 +885,7 @@ const Staked = () => {
     const accounts_to_exclude = parse_accounts_string(data.accounts_to_exclude);
     accounts_to_exclude.add('wombatmaster');
     accounts_to_exclude.add('waxdaofarmer');
+    accounts_to_exclude.add('pepperstake');
 
     if (data.sources_select?.includes('wombatmaster') && !wax_error && !aa_error) {
       // Staked in Wombat Dungeon Master contract "wombatmaster"
@@ -891,10 +906,16 @@ const Staked = () => {
 
       // with an incomplete list of senders the staked lookup would be incomplete - skip
       if (aa_success) {
-        const { success } = await get_staked_wombatmaster(
+        const { success } = await get_staked_per_account(
           endpoints.api_https2[data.wax_api_endpoint ?? ''],
+          {
+            contract: 'wombatmaster',
+            table: 'staked',
+            unitName: 'DM accounts',
+            // the staked table has no template id - look it up from the transferred assets
+            templateOf: (row) => assets_wombatmaster.get(String(row.asset_id)),
+          },
           templates_map,
-          assets_wombatmaster,
           accounts_wombatmaster,
           templates_count,
           setProgress,
@@ -909,6 +930,40 @@ const Staked = () => {
       console.log(accounts_wombatmaster);
       console.log('templates_count_wombatmaster:');
       console.log(templates_count_wombatmaster);*/
+    }
+
+    if (data.sources_select?.includes('pepperstake') && !wax_error && !aa_error) {
+      // Staked in the pepperstake contract (no longer active, but still holds staked assets)
+      const { accounts: accounts_pepperstake, success: aa_success } = await get_transfers_to(
+        endpoints.atomic_https[data.atomicassets_api_endpoint ?? ''],
+        'pepperstake',
+        accounts_to_exclude,
+        templates_map,
+        setProgress,
+        'pepperstake',
+        signal
+      );
+      aa_error = aa_error || !aa_success;
+
+      // with an incomplete list of senders the staked lookup would be incomplete - skip
+      if (aa_success) {
+        const { success } = await get_staked_per_account(
+          endpoints.api_https2[data.wax_api_endpoint ?? ''],
+          {
+            contract: 'pepperstake',
+            table: 'stakedassets',
+            unitName: 'pepperstake accounts',
+            // stakedassets rows contain the template id directly
+            templateOf: (row) => String(row.template_id),
+          },
+          templates_map,
+          accounts_pepperstake,
+          templates_count,
+          setProgress,
+          signal
+        );
+        wax_error = wax_error || !success;
+      }
     }
 
     if (data.sources_select?.includes('waxdaofarmer') && !wax_error && !aa_error) {
@@ -1032,6 +1087,19 @@ const Staked = () => {
                 className="mr-1"
               />
               waxdaofarmer
+            </label>
+
+            <label>
+              <input
+                {...register('sources_select', {
+                  required: true,
+                })}
+                name="sources_select"
+                value="pepperstake"
+                type="checkbox"
+                className="mr-1"
+              />
+              pepperstake
             </label>
 
             <label>
