@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/chrismich-k/waxgadget/compare/v0.2.0...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* add pepperstake as staking source ([#26](https://github.com/chrismich-k/waxgadget/issues/26)) ([319beaa](https://github.com/chrismich-k/waxgadget/commit/319beaa0cdd6dca5cf5ca237b34e2a4aa8ccda8c))
+* check API endpoints on start and preselect a working one ([#24](https://github.com/chrismich-k/waxgadget/issues/24)) ([20e68e4](https://github.com/chrismich-k/waxgadget/commit/20e68e4d8b06b399c505dcc081770eeb6c1a6fc5))
+* progress bar and fixed-width layout for the status bar ([#28](https://github.com/chrismich-k/waxgadget/issues/28)) ([52d24ac](https://github.com/chrismich-k/waxgadget/commit/52d24acf849861151981a23811b310bbef8cbc46))
+
+
+### Bug Fixes
+
+* app crashing on start when no source is selected ([#27](https://github.com/chrismich-k/waxgadget/issues/27)) ([1134849](https://github.com/chrismich-k/waxgadget/commit/1134849ae75bb325ed92b27fce9ef5ab6b493d0f))
+
 ## [0.2.0](https://github.com/chrismich-k/waxgadget/compare/v0.1.1...v0.2.0) (2026-12-01)
 
 
