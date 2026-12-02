@@ -12,7 +12,9 @@ for example for raffles, airdrops or allocating quotas based on how many NFTs of
   - **wax account**: NFTs held directly in any account
 - **Multiplier per template**, so rarer templates can count more
 - **Excluded accounts**, for example team or market accounts
-- **Selectable API endpoints** for WAX and AtomicAssets (public endpoints of the WAX block producers)
+- **Selectable API endpoints** for WAX and AtomicAssets (public endpoints of the WAX block producers), checked
+  automatically on start: only working endpoints can be selected, sorted by response time, and an offline default is
+  replaced by the fastest working endpoint
 - **Robust queries**: requests time out after 15 seconds, failed requests are retried, and retries and
   errors are shown in the status bar
 - **Abort** a running query at any time, for example when the selected endpoint doesn't respond
@@ -30,6 +32,7 @@ for example for raffles, airdrops or allocating quotas based on how many NFTs of
    ```
 
 3. Optionally, under _optional settings_, enter accounts to exclude (comma separated) and choose the API endpoints.
+   Endpoints that are offline are greyed out; **Check again** repeats the check.
 4. Click **Submit**. While the queries run, the button turns into **Abort**.
 
 Invalid lines in the template list, such as a non-numeric template id, a multiplier below 1 or duplicate

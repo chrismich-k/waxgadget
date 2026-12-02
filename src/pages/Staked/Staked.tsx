@@ -1,9 +1,21 @@
 import { useState, useId, useRef, useEffect } from 'react';
-import { useForm, SubmitHandler } from 'react-hook-form';
+import { useForm, useWatch, SubmitHandler } from 'react-hook-form';
 import { fetchEosioTable, sleep, API_TIMEOUT_MS } from '@/libs/eosio.js';
+import {
+  checkAtomicEndpoint,
+  checkWaxEndpoint,
+  endpointLabel,
+  pickWorkingEndpoint,
+  sortEndpointNames,
+} from '@/libs/endpointHealth';
+import { useEndpointHealth } from '@/hooks/useEndpointHealth';
 import '@/index.css';
 import endpoints_json from '@/data/endpoints.json';
 const endpoints: Record<string, Record<string, string>> = endpoints_json;
+
+// preselected endpoints; if one of them is offline, the fastest working endpoint is used instead
+const DEFAULT_WAX_ENDPOINT = 'EOSAmsterdam';
+const DEFAULT_ATOMIC_ENDPOINT = 'AlcorExchange';
 
 import axios from 'axios';
 
@@ -737,8 +749,69 @@ const Staked = () => {
   const {
     register,
     handleSubmit,
+    setValue,
+    getValues,
+    control,
     formState: { errors, isSubmitting },
-  } = useForm<Inputs>({ defaultValues: { wax_api_endpoint: 'EOSAmsterdam', atomicassets_api_endpoint: 'NeftyGuild' } });
+  } = useForm<Inputs>({
+    defaultValues: { wax_api_endpoint: DEFAULT_WAX_ENDPOINT, atomicassets_api_endpoint: DEFAULT_ATOMIC_ENDPOINT },
+  });
+
+  // check which API endpoints work (on start and on "Check again")
+  const waxHealth = useEndpointHealth(endpoints.api_https2, checkWaxEndpoint);
+  const atomicHealth = useEndpointHealth(endpoints.atomic_https, checkAtomicEndpoint);
+
+  // when the selected endpoint turns out to be offline, switch to a working one
+  useEffect(() => {
+    const current = getValues('wax_api_endpoint') ?? '';
+    if (waxHealth.statuses[current]?.state !== 'online' && waxHealth.statuses[current]?.state !== 'checking') {
+      const next = pickWorkingEndpoint(waxHealth.statuses, DEFAULT_WAX_ENDPOINT);
+      if (next) {
+        setValue('wax_api_endpoint', next);
+      }
+    }
+  }, [waxHealth.statuses, getValues, setValue]);
+
+  useEffect(() => {
+    const current = getValues('atomicassets_api_endpoint') ?? '';
+    if (atomicHealth.statuses[current]?.state !== 'online' && atomicHealth.statuses[current]?.state !== 'checking') {
+      const next = pickWorkingEndpoint(atomicHealth.statuses, DEFAULT_ATOMIC_ENDPOINT);
+      if (next) {
+        setValue('atomicassets_api_endpoint', next);
+      }
+    }
+  }, [atomicHealth.statuses, getValues, setValue]);
+
+  // submit needs a working endpoint for every API the selected sources use
+  const [selectedSources, selectedWax, selectedAtomic] = useWatch({
+    control,
+    name: ['sources_select', 'wax_api_endpoint', 'atomicassets_api_endpoint'],
+  });
+  const needsWax = (selectedSources ?? []).some((source) => source === 'wombatmaster' || source === 'waxdaofarmer');
+  const waxReady = waxHealth.statuses[selectedWax ?? '']?.state === 'online';
+  const atomicReady = atomicHealth.statuses[selectedAtomic ?? '']?.state === 'online';
+  const endpointsReady = (!needsWax || waxReady) && atomicReady;
+
+  const describeEndpointProblem = (health: typeof waxHealth, ready: boolean, apiName: string) => {
+    if (ready) {
+      return undefined;
+    }
+    if (health.isScanning) {
+      return `Checking ${apiName} API endpoints…`;
+    }
+    if (health.onlineCount === 0) {
+      return `No working ${apiName} API endpoint found - try "Check again" later.`;
+    }
+    return `Please select a working ${apiName} API endpoint.`;
+  };
+  const endpointProblem =
+    (needsWax ? describeEndpointProblem(waxHealth, waxReady, 'WAX') : undefined) ??
+    describeEndpointProblem(atomicHealth, atomicReady, 'AtomicAssets');
+
+  const handleRecheckClick = () => {
+    waxHealth.rescan();
+    atomicHealth.rescan();
+  };
 
   // controller of the currently running query, null when idle
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -1026,9 +1099,9 @@ const Staked = () => {
                   id="select_wax_api"
                   className="w-full text-sm font-medium bg-transparent border-0 border-b-2 focus:outline-hidden focus:ring-0 focus:border-0 focus:border-b-2"
                 >
-                  {Object.keys(endpoints.api_https2).map((key) => (
-                    <option key={key} value={key}>
-                      {key}
+                  {sortEndpointNames(waxHealth.statuses).map((name) => (
+                    <option key={name} value={name} disabled={waxHealth.statuses[name].state !== 'online'}>
+                      {endpointLabel(name, waxHealth.statuses[name])}
                     </option>
                   ))}
                 </select>
@@ -1046,13 +1119,31 @@ const Staked = () => {
                   id="select_atomicassets_api"
                   className="w-full text-sm font-medium bg-transparent border-0 border-b-2 focus:outline-hidden focus:ring-0 "
                 >
-                  {Object.keys(endpoints.atomic_https).map((key) => (
-                    <option key={key} value={key}>
-                      {key}
+                  {sortEndpointNames(atomicHealth.statuses).map((name) => (
+                    <option key={name} value={name} disabled={atomicHealth.statuses[name].state !== 'online'}>
+                      {endpointLabel(name, atomicHealth.statuses[name])}
                     </option>
                   ))}
                 </select>
               </div>
+            </div>
+            <div className="mt-2 flex items-center justify-between space-x-4 text-xs text-gray-500">
+              <span>
+                WAX: {waxHealth.isScanning ? 'checking…' : `${waxHealth.onlineCount}/${waxHealth.totalCount} online`}
+                {' · '}
+                AtomicAssets:{' '}
+                {atomicHealth.isScanning
+                  ? 'checking…'
+                  : `${atomicHealth.onlineCount}/${atomicHealth.totalCount} online`}
+              </span>
+              <button
+                type="button"
+                onClick={handleRecheckClick}
+                disabled={isSubmitting || waxHealth.isScanning || atomicHealth.isScanning}
+                className="rounded-md px-2 py-1 font-semibold text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Check again
+              </button>
             </div>
           </details>
 
@@ -1070,7 +1161,8 @@ const Staked = () => {
             <button
               key="submit"
               type="submit"
-              className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+              disabled={!endpointsReady}
+              className="w-full rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Submit
             </button>
@@ -1084,6 +1176,8 @@ const Staked = () => {
             </p>
           ) : wasAborted ? (
             <p className="text-sm">Aborted - no result was produced.</p>
+          ) : endpointProblem ? (
+            <p className="text-sm">{endpointProblem}</p>
           ) : (
             <p className="text-sm">&nbsp;</p>
           )}
