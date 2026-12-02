@@ -26,7 +26,8 @@ interface ProgressStateType {
   waxErrors: number;
   atomicRetries: number;
   atomicErrors: number;
-  unit: string;
+  unit: string; // current step, e.g. 'DM accounts'
+  detail: string; // current item of that step, e.g. an account name
 }
 
 interface ReturnStatusType {
@@ -283,6 +284,7 @@ const get_owned = async (
         curNum: current_template,
         maxNum: templates_map.size,
         unit: 'Templates from all accounts',
+        detail: '',
       }));
 
       let insert_account_count = 0;
@@ -399,6 +401,7 @@ const get_transfers_to = async (
         curNum: current_template,
         maxNum: templates_map.size,
         unit: 'Templates for ' + unit_name + ' from atomic API',
+        detail: '',
       }));
 
       let insert_account_count = 0;
@@ -503,6 +506,7 @@ const get_staked_per_account = async (
     curNum: 1,
     maxNum: accounts.size,
     unit: staking.unitName,
+    detail: '',
   }));
 
   // load staked assets from wax tables
@@ -513,7 +517,8 @@ const get_staked_per_account = async (
     setProgress((prevState: ProgressType) => ({
       ...prevState,
       curNum: current_account,
-      unit: staking.unitName + ' (' + wax_account + ')',
+      unit: staking.unitName,
+      detail: wax_account,
     }));
 
     ac_count += 1;
@@ -552,7 +557,6 @@ const get_staked_per_account = async (
           setProgress((prevState: ProgressType) => ({
             ...prevState,
             waxRetries: prevState.waxRetries + 1,
-            unit: staking.unitName + ' (' + wax_account + ')',
           }));
           console.log('unsuccessful');
           retries += 1;
@@ -638,6 +642,7 @@ const get_staked_waxdaofarmer = async (
     curNum: 1,
     maxNum: accounts.size,
     unit: 'WaxDAO accounts',
+    detail: '',
   }));
   const stakebackup_limit = 1000;
   let error = false;
@@ -651,6 +656,7 @@ const get_staked_waxdaofarmer = async (
     setProgress((prevState: ProgressType) => ({
       ...prevState,
       curNum: current_account,
+      detail: wax_account,
     }));
 
     //console.log("wax_account: " + wax_account);
@@ -738,6 +744,7 @@ const Staked = () => {
     atomicRetries: 0,
     atomicErrors: 0,
     unit: '',
+    detail: '',
   });
   const [weightedAccountList, setWeightedAccountList] = useState('');
   const resultTextId = useId();
@@ -879,6 +886,7 @@ const Staked = () => {
       atomicRetries: 0,
       atomicErrors: 0,
       unit: '',
+      detail: '',
     });
 
     // add waxdao and wombatmaster to excluded account names
@@ -1042,6 +1050,18 @@ const Staked = () => {
     //console.log(weighted_account_list)
   };
 
+  const progressPercent = progress.maxNum > 0 ? Math.min(100, (progress.curNum / progress.maxNum) * 100) : 0;
+  // retries/errors of the running query, shown next to the current item
+  const apiIssues = [
+    progress.waxErrors > 0 ? `WAX errors: ${progress.waxErrors}` : '',
+    progress.waxRetries > 0 ? `WAX retries: ${progress.waxRetries}` : '',
+    progress.atomicErrors > 0 ? `AtomicAssets errors: ${progress.atomicErrors}` : '',
+    progress.atomicRetries > 0 ? `AtomicAssets retries: ${progress.atomicRetries}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const idleMessage = wasAborted ? 'Aborted - no result was produced.' : (endpointProblem ?? '');
+
   let wax_error = '';
   if (progress.waxRetries > 0) {
     wax_error = 'WAX API: ' + progress.waxRetries.toString() + 'x Retries';
@@ -1060,10 +1080,10 @@ const Staked = () => {
 
   return (
     <div className="m-4 flex h-screen items-center">
-      <div className="mx-auto space-y-4">
+      <div className="mx-auto w-full max-w-2xl space-y-4">
         <form className="space-y-2" onSubmit={(event) => void handleSubmit(onSubmit)(event)}>
-          <div className="w-full space-x-2">
-            <label>
+          <div className="flex w-full flex-wrap gap-x-4 gap-y-1">
+            <label className="whitespace-nowrap">
               <input
                 {...register('sources_select', {
                   required: true,
@@ -1076,7 +1096,7 @@ const Staked = () => {
               wombatmaster
             </label>
 
-            <label>
+            <label className="whitespace-nowrap">
               <input
                 {...register('sources_select', {
                   required: true,
@@ -1089,7 +1109,7 @@ const Staked = () => {
               waxdaofarmer
             </label>
 
-            <label>
+            <label className="whitespace-nowrap">
               <input
                 {...register('sources_select', {
                   required: true,
@@ -1102,7 +1122,7 @@ const Staked = () => {
               pepperstake
             </label>
 
-            <label>
+            <label className="whitespace-nowrap">
               <input
                 {...register('sources_select', {
                   required: true,
@@ -1128,8 +1148,7 @@ const Staked = () => {
                 validate: validateTemplates,
               })}
               rows={6}
-              cols={50}
-              className="block rounded-md border-0 py-1.5 text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+              className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-xs ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
             />
             {errors.templates && (
               <div role="alert" className="mt-1 whitespace-pre-line text-sm text-red-600">
@@ -1237,17 +1256,45 @@ const Staked = () => {
           )}
         </form>
 
-        <div className="my-5 bg-blue-100 border-t border-b border-blue-500 text-blue-700 px-4 py-3" role="alert">
+        {/* fixed height, so the layout doesn't jump between idle and running */}
+        <div
+          className="my-5 flex min-h-19 flex-col justify-center border-t border-b border-blue-500 bg-blue-100 px-4 py-3 text-blue-700"
+          role="status"
+        >
           {isSubmitting ? (
-            <p className="text-sm">
-              Processing {progress.curNum} of {progress.maxNum} {progress.unit} Wax retries: {progress.waxRetries}
-            </p>
-          ) : wasAborted ? (
-            <p className="text-sm">Aborted - no result was produced.</p>
-          ) : endpointProblem ? (
-            <p className="text-sm">{endpointProblem}</p>
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between gap-4 text-sm">
+                <span className="min-w-0 truncate" title={progress.unit}>
+                  {progress.unit || 'Starting…'}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {progress.maxNum > 0 ? `${progress.curNum} / ${progress.maxNum}` : ''}
+                </span>
+              </div>
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-full bg-blue-200"
+                role="progressbar"
+                aria-label={progress.unit}
+                aria-valuemin={0}
+                aria-valuemax={progress.maxNum}
+                aria-valuenow={progress.curNum}
+              >
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-[width]"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <div className="flex items-baseline justify-between gap-4 text-xs">
+                <span className="min-w-0 truncate" title={progress.detail}>
+                  {progress.detail || '\u00a0'}
+                </span>
+                {apiIssues && <span className="shrink-0 tabular-nums">{apiIssues}</span>}
+              </div>
+            </div>
           ) : (
-            <p className="text-sm">&nbsp;</p>
+            <p className="truncate text-sm" title={idleMessage}>
+              {idleMessage || '\u00a0'}
+            </p>
           )}
         </div>
         <div className="mx-auto space-y-2">
